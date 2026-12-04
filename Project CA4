@@ -1,0 +1,1141 @@
+#include <iostream>
+#include <fstream>
+#include <iomanip>
+#include <string>
+#include <cstring>
+#include <cstdio>
+#include <sstream>
+#include <cmath>
+#include <cstdlib>
+#include <climits>
+
+using namespace std;
+
+
+// Enumerations for milk collection shift and season
+enum Shift  { MORNING = 1, EVENING = 2 };
+enum Season { SUMMER = 1, MONSOON = 2, WINTER = 3 };
+
+
+// Structure-based record for milk collection slips
+struct SlipRecord {
+    char slipNo[12];
+    int farmerId;
+    char farmerName[20];
+    char date[12];
+    int shift;
+    double litres;
+    double fat;
+    double snf;
+    double rate;
+    double amount;
+};
+
+
+// ============================================================================
+// RateChart Class
+// ============================================================================
+
+class RateChart {
+private:
+    // Two-dimensional array storing Fat x SNF base rates
+    double baseRates[4][3];
+
+public:
+    // Default constructor
+    RateChart() {
+        double grid[4][3] = {
+            {32.0, 34.0, 36.0},
+            {35.0, 37.0, 39.0},
+            {38.0, 40.0, 42.0},
+            {41.0, 43.0, 45.0}
+        };
+
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 3; j++) {
+                baseRates[i][j] = grid[i][j];
+            }
+        }
+
+        saveRatesToFile();
+    }
+
+
+    // Inline function for fast seasonal rate lookup
+    inline double lookupRate(double fat, double snf, Season s) const {
+        int r = (fat < 3.8) ? 0 : (fat < 4.3) ? 1 : (fat < 4.8) ? 2 : 3;
+        int c = (snf < 8.3) ? 0 : (snf < 8.8) ? 1 : 2;
+
+        double rate = baseRates[r][c];
+
+        if (s == SUMMER) {
+            rate += 2.0;
+        } else if (s == MONSOON) {
+            rate -= 1.0;
+        }
+
+        return rate;
+    }
+
+
+    // File handling using ofstream (ios::out) to write Excel-friendly rates.csv
+    void saveRatesToFile() const {
+        ofstream outFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\rates.csv", ios::out);
+
+        if (!outFile.is_open()) {
+            cout << "\nWarning: Unable to open rates file. Make sure the 'Project' folder exists and Excel is closed.\n";
+            return;
+        }
+
+        outFile << "VILLAGE DAIRY COOPERATIVE - MILK RATE CHART (Rs per Litre)\n";
+        outFile << "Seasonal Rules:,Winter = Base Rate,Summer = Base + Rs 2.00/L,Monsoon = Base - Rs 1.00/L\n\n";
+
+        string fatSlabs[4] = {
+            "Below 3.8% Fat (3.5%)",
+            "3.8% - 4.2% Fat (4.0%)",
+            "4.3% - 4.7% Fat (4.5%)",
+            "4.8% & Above Fat (5.0%)"
+        };
+
+        // Table 1: Winter (Base Rate)
+        outFile << "WINTER SEASON (BASE RATES - Rs/Litre)\n";
+        outFile << "Fat Slab \\ SNF Slab,Below 8.3% SNF (8.0%),8.3% - 8.7% SNF (8.5%),8.8%+ SNF (9.0%)\n";
+        for (int i = 0; i < 4; i++) {
+            outFile << fatSlabs[i] << ",";
+            for (int j = 0; j < 3; j++) {
+                outFile << "Rs " << fixed << setprecision(2) << baseRates[i][j];
+                if (j < 2) outFile << ",";
+            }
+            outFile << "\n";
+        }
+
+        // Table 2: Summer (+Rs 2.00)
+        outFile << "\nSUMMER SEASON (BASE + Rs 2.00/Litre)\n";
+        outFile << "Fat Slab \\ SNF Slab,Below 8.3% SNF (8.0%),8.3% - 8.7% SNF (8.5%),8.8%+ SNF (9.0%)\n";
+        for (int i = 0; i < 4; i++) {
+            outFile << fatSlabs[i] << ",";
+            for (int j = 0; j < 3; j++) {
+                outFile << "Rs " << fixed << setprecision(2) << (baseRates[i][j] + 2.0);
+                if (j < 2) outFile << ",";
+            }
+            outFile << "\n";
+        }
+
+        // Table 3: Monsoon (-Rs 1.00)
+        outFile << "\nMONSOON SEASON (BASE - Rs 1.00/Litre)\n";
+        outFile << "Fat Slab \\ SNF Slab,Below 8.3% SNF (8.0%),8.3% - 8.7% SNF (8.5%),8.8%+ SNF (9.0%)\n";
+        for (int i = 0; i < 4; i++) {
+            outFile << fatSlabs[i] << ",";
+            for (int j = 0; j < 3; j++) {
+                outFile << "Rs " << fixed << setprecision(2) << (baseRates[i][j] - 1.0);
+                if (j < 2) outFile << ",";
+            }
+            outFile << "\n";
+        }
+
+        outFile.close();
+    }
+
+
+    // Helper to display one season's rate table
+    void printSingleSeasonChart(Season s, bool isCurrent) const {
+        string sName = (s == SUMMER) ? "SUMMER" : (s == MONSOON ? "MONSOON" : "WINTER");
+
+        if (isCurrent) {
+            cout << "\n>>> [CURRENT ACTIVE SEASON] " << sName << " RATE CHART (Rs/Litre) <<<\n";
+        } else {
+            cout << "\n--- " << sName << " Rate Chart (Rs/Litre) ---\n";
+        }
+
+        cout << "Fat \\ SNF\t8.0%\t8.5%\t9.0%\n";
+
+        double fatLabels[4] = {3.5, 4.0, 4.5, 5.0};
+
+        for (int i = 0; i < 4; i++) {
+            cout << fixed << setprecision(1) << fatLabels[i] << "%\t\t";
+
+            for (int j = 0; j < 3; j++) {
+                double adj = baseRates[i][j] + (s == SUMMER ? 2.0 : (s == MONSOON ? -1.0 : 0.0));
+                cout << setprecision(2) << adj << "\t";
+            }
+            cout << "\n";
+        }
+    }
+
+
+    // Displays active season first with priority, followed by all other seasons
+    void displayAllCharts(Season activeSeason) const {
+        printSingleSeasonChart(activeSeason, true);
+
+        Season allSeasons[3] = {SUMMER, MONSOON, WINTER};
+        for (int i = 0; i < 3; i++) {
+            if (allSeasons[i] != activeSeason) {
+                printSingleSeasonChart(allSeasons[i], false);
+            }
+        }
+    }
+};
+
+
+// ============================================================================
+// Farmer Abstract Base Class
+// ============================================================================
+
+class Farmer {
+protected:
+    int farmerId;
+    string name;              // Standard C++ string class
+    double totalLitres;
+    double totalFatWeighted;
+    double rawEarnings;
+    double feedCredit;
+    double loanInstalment;
+
+    // Static data members tracking cooperative-wide milk totals
+    static double coopTotalLitres;
+    static double coopTotalFatWeighted;
+    // Record actual constructor and destructor calls in a persistent log.
+    void logLifecycle(const string& event, const string& className) const {
+        ofstream logFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\account_log.txt", ios::app);
+        if (logFile.is_open()) {
+            logFile << "[" << event << "] " << className
+                    << " | Farmer ID: " << farmerId << " | Name: " << name << "\n";
+        }
+    }
+
+public:
+    // Parameterized constructor with initializer list
+    Farmer(int id, string n, double feed = 0.0, double loan = 0.0)
+        : farmerId(id), name(n), totalLitres(0.0), totalFatWeighted(0.0),
+          rawEarnings(0.0), feedCredit(feed), loanInstalment(loan) {
+
+        logLifecycle("Constructor", "Farmer");
+    }
+
+
+    // Virtual destructor
+    virtual ~Farmer() {
+        logLifecycle("Destructor", "Farmer");
+    }
+
+
+    void addMilkEntry(double litres, double fat, double rate) {
+        totalLitres      += litres;
+        totalFatWeighted += (litres * fat);
+        rawEarnings      += (litres * rate);
+
+        coopTotalLitres      += litres;
+        coopTotalFatWeighted += (litres * fat);
+    }
+
+
+    double getAvgFat() const {
+        return (totalLitres > 0.0) ? (totalFatWeighted / totalLitres) : 0.0;
+    }
+
+
+    double calcQualityBonus() const {
+        return (totalLitres > 0.0 && getAvgFat() >= 4.2) ? (totalLitres * 1.50) : 0.0;
+    }
+
+
+    // Pure virtual functions making Farmer an abstract class
+    virtual double calcPay() const = 0;
+    virtual string getCategory() const = 0;
+    virtual string getTypeLabel() const = 0;
+    virtual string getRegCode() const = 0;
+
+
+    // Append newly registered farmer record to farmers.csv (ios::app)
+    void appendToFarmersFile() const {
+        ofstream outFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\farmers.csv", ios::app);
+
+        if (!outFile.is_open()) {
+            cout << "\nWarning: Unable to save farmer record! Check that the 'Project' folder exists and Excel is closed.\n";
+            return;
+        }
+
+        outFile << farmerId << ","
+                << name << ","
+                << getTypeLabel() << ","
+                << getRegCode() << ","
+                << fixed << setprecision(2)
+                << feedCredit << ","
+                << loanInstalment << "\n";
+
+        outFile.close();
+    }
+
+
+    // Static member functions returning cooperative totals
+    static double getCoopAverageFat() {
+        return (coopTotalLitres > 0.0) ? (coopTotalFatWeighted / coopTotalLitres) : 0.0;
+    }
+
+
+    static double getCoopTotalLitres() {
+        return coopTotalLitres;
+    }
+
+
+    // Operator overloading ('==' and '<') for comparing and ranking farmers
+    bool operator==(const Farmer& other) const {
+        return this->farmerId == other.farmerId;
+    }
+
+
+    bool operator<(const Farmer& other) const {
+        return this->totalLitres < other.totalLitres;
+    }
+
+
+    int getId() const              { return farmerId; }
+    string getName() const         { return name; }
+    double getTotalLitres() const  { return totalLitres; }
+    double getRawEarnings() const  { return rawEarnings; }
+    double getFeedCredit() const   { return feedCredit; }
+    double getLoanInstalment() const { return loanInstalment; }
+};
+
+
+// Initialization of static data members
+double Farmer::coopTotalLitres      = 0.0;
+double Farmer::coopTotalFatWeighted = 0.0;
+
+
+// ============================================================================
+// SmallFarmer Class (Single Inheritance: Farmer -> SmallFarmer)
+// ============================================================================
+
+class SmallFarmer : public Farmer {
+public:
+    SmallFarmer(int id, string n, double feed = 0.0, double loan = 0.0)
+        : Farmer(id, n, feed, loan) {
+
+        logLifecycle("Constructor", "SmallFarmer");
+    }
+
+
+    ~SmallFarmer() {
+        logLifecycle("Destructor", "SmallFarmer");
+    }
+
+
+    // Overridden virtual function for runtime polymorphism
+    double calcPay() const override {
+        return rawEarnings + calcQualityBonus();
+    }
+
+
+    string getCategory() const override {
+        return "Small Farmer";
+    }
+
+
+    string getTypeLabel() const override {
+        return "Small Farmer";
+    }
+
+
+    string getRegCode() const override {
+        return "N/A";
+    }
+};
+
+
+// ============================================================================
+// RegisteredFarmer Class (Intermediate Base Class)
+// ============================================================================
+
+class RegisteredFarmer : public Farmer {
+protected:
+    string regNumber;
+
+public:
+    RegisteredFarmer(int id, string n, string regNo, double feed = 0.0, double loan = 0.0)
+        : Farmer(id, n, feed, loan), regNumber(regNo) {
+
+        logLifecycle("Constructor", "RegisteredFarmer");
+    }
+
+
+    ~RegisteredFarmer() {
+        logLifecycle("Destructor", "RegisteredFarmer");
+    }
+};
+
+
+// ============================================================================
+// BulkSupplier Class (Multilevel Inheritance: Farmer -> RegisteredFarmer -> BulkSupplier)
+// ============================================================================
+
+class BulkSupplier : public RegisteredFarmer {
+public:
+    BulkSupplier(int id, string n, string regNo, double feed = 0.0, double loan = 0.0)
+        : RegisteredFarmer(id, n, regNo, feed, loan) {
+
+        logLifecycle("Constructor", "BulkSupplier");
+    }
+
+
+    ~BulkSupplier() {
+        logLifecycle("Destructor", "BulkSupplier");
+    }
+
+
+    // Overridden virtual function with bulk volume bonus
+    double calcPay() const override {
+        double bulkIncentive = (totalLitres >= 50.0) ? (totalLitres * 2.0) : 0.0;
+        return rawEarnings + bulkIncentive + calcQualityBonus();
+    }
+
+
+    string getCategory() const override {
+        return "Bulk Supplier (" + regNumber + ")";
+    }
+
+
+    string getTypeLabel() const override {
+        return "Bulk Supplier";
+    }
+
+
+    string getRegCode() const override {
+        return regNumber;
+    }
+};
+
+
+// ============================================================================
+// Helper: Load Existing Farmers or Initialize Default Farmers (ios::out / ios::app)
+// ============================================================================
+
+int loadOrInitializeFarmers(Farmer* farmers[], int maxFarmers) {
+    int count = 0;
+    ifstream inFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\farmers.csv");
+
+    if (inFile.is_open() && inFile.peek() != ifstream::traits_type::eof()) {
+        string line;
+        getline(inFile, line); // Skip CSV header row
+
+        while (getline(inFile, line) && count < maxFarmers) {
+            if (line.empty()) continue;
+
+            // Parse CSV fields: FarmerID,Name,Category,RegCode,FeedCredit,LoanInstalment
+            size_t p1 = line.find(',');
+            size_t p2 = line.find(',', p1 + 1);
+            size_t p3 = line.find(',', p2 + 1);
+            size_t p4 = line.find(',', p3 + 1);
+            size_t p5 = line.find(',', p4 + 1);
+
+            if (p1 == string::npos || p5 == string::npos) continue;
+
+            int id         = stoi(line.substr(0, p1));
+            string name    = line.substr(p1 + 1, p2 - p1 - 1);
+            string type    = line.substr(p2 + 1, p3 - p2 - 1);
+            string regCode = line.substr(p3 + 1, p4 - p3 - 1);
+            double feed    = stod(line.substr(p4 + 1, p5 - p4 - 1));
+            double loan    = stod(line.substr(p5 + 1));
+
+            if (type == "Bulk Supplier") {
+                farmers[count++] = new BulkSupplier(id, name, regCode, feed, loan);
+            } else {
+                farmers[count++] = new SmallFarmer(id, name, feed, loan);
+            }
+        }
+        inFile.close();
+        return count;
+    }
+    inFile.close();
+
+    // First-time startup: create farmers.csv with header (ios::out) and seed initial farmers (ios::app)
+    ofstream outFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\farmers.csv", ios::out);
+    if (outFile.is_open()) {
+        outFile << "FarmerID,Name,Category,RegCode,FeedCredit,LoanInstalment\n";
+        outFile.close();
+    } else {
+        cout << "\nWarning: Unable to initialize farmer records. Check that the 'Project' folder exists.\n";
+    }
+
+    farmers[count] = new SmallFarmer(101, "Ramesh", 250.0, 200.0);
+    farmers[count++]->appendToFarmersFile();
+
+    farmers[count] = new BulkSupplier(102, "Suresh", "REG-501", 600.0, 500.0);
+    farmers[count++]->appendToFarmersFile();
+
+    farmers[count] = new SmallFarmer(103, "Anita", 0.0, 0.0);
+    farmers[count++]->appendToFarmersFile();
+
+    return count;
+}
+
+
+// ============================================================================
+// MilkSlip Class
+// ============================================================================
+
+class MilkSlip {
+private:
+    string slipNumber;
+    int farmerId;
+    string farmerName;
+    string date;
+    Shift shift;
+    double litres;
+    double fat;
+    double snf;
+    double rate;
+    double amount;
+
+    static int quickSlipCounter;
+
+public:
+    // Basic-to-class type conversion constructor (double litres -> MilkSlip)
+    MilkSlip(double quickLitres)
+        : farmerId(0), farmerName("Walk-In"), date("Today"),
+          shift(MORNING), litres(quickLitres),
+          fat(4.0), snf(8.5), rate(37.0), amount(quickLitres * 37.0) {
+
+        slipNumber = "QUICK-SLP-" + to_string(++quickSlipCounter);
+    }
+
+
+    MilkSlip(string sNo, int fId, string fName, string dt, Shift sh,
+             double l, double f, double s, double r)
+        : slipNumber(sNo), farmerId(fId), farmerName(fName), date(dt),
+          shift(sh), litres(l), fat(f), snf(s), rate(r), amount(l * r) {}
+
+
+    void setWalkInDetails(string wName, string wDate) {
+        farmerName = wName;
+        date = wDate;
+    }
+
+
+    void display() const {
+        cout << "\n---------------- MILK COLLECTION SLIP ----------------\n";
+        cout << "Slip No   : " << slipNumber << "\tDate : " << date << "\n";
+        cout << "Farmer ID : " << farmerId   << "\tName : " << farmerName << "\n";
+        cout << "Shift     : " << (shift == MORNING ? "Morning" : "Evening") << "\n";
+
+        cout << fixed << setprecision(2);
+        cout << "Quantity  : " << litres << " L | Fat: " << fat << "% | SNF: " << snf << "%\n";
+        cout << "Rate      : Rs " << rate << "/L | Total Amount: Rs " << amount << "\n";
+        cout << "------------------------------------------------------\n";
+    }
+
+
+    // Initialize collection.csv with header row only if file does not exist or is empty
+    static int initializeCollectionFile() {
+        ifstream checkFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\collection.csv");
+        bool hasData = checkFile.good() && (checkFile.peek() != ifstream::traits_type::eof());
+
+        int existingRows = 0;
+        if (hasData) {
+            string line;
+            getline(checkFile, line); // Skip header
+            while (getline(checkFile, line)) {
+                if (!line.empty()) existingRows++;
+            }
+            checkFile.close();
+            return existingRows;
+        }
+        checkFile.close();
+
+        ofstream outFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\collection.csv", ios::out);
+        if (outFile.is_open()) {
+            outFile << "SlipNo,FarmerID,FarmerName,Date,Shift,Litres,Fat,SNF,Rate,Amount\n";
+            outFile.close();
+        } else {
+            cout << "\nWarning: Unable to initialize collection records. Check that the 'Project' folder exists.\n";
+        }
+        return 0;
+    }
+
+
+    // Append-mode (ios::app) file operation writing structure-based rows to collection.csv
+    void saveToFile() const {
+        SlipRecord rec;
+        memset(&rec, 0, sizeof(SlipRecord));
+
+        strncpy(rec.slipNo, slipNumber.c_str(), 11);
+        rec.farmerId = farmerId;
+        strncpy(rec.farmerName, farmerName.c_str(), 19);
+        strncpy(rec.date, date.c_str(), 11);
+        rec.shift  = shift;
+        rec.litres = litres;
+        rec.fat    = fat;
+        rec.snf    = snf;
+        rec.rate   = rate;
+        rec.amount = amount;
+
+        ofstream outFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\collection.csv", ios::app);
+
+        if (!outFile.is_open()) {
+            cout << "\nWarning: Unable to save milk slip! Make sure the 'Project' folder exists and Excel is closed.\n";
+            return;
+        }
+
+        char line[120];
+        sprintf(line, "%-11s,%-6d,%-19s,%-11s,%-8s,%7.2f,%5.2f,%5.2f,%6.2f,%8.2f",
+                rec.slipNo,
+                rec.farmerId,
+                rec.farmerName,
+                rec.date,
+                (rec.shift == MORNING ? "Morning" : "Evening"),
+                rec.litres,
+                rec.fat,
+                rec.snf,
+                rec.rate,
+                rec.amount);
+
+        outFile << line << "\n";
+        outFile.close();
+        cout << "\nMilk slip recorded and saved successfully!\n";
+    }
+
+
+    // Random access file operation using ifstream and seekg()
+    static void jumpToRecord(int recordIndex) {
+        ifstream inFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\collection.csv", ios::binary);
+
+        if (!inFile.is_open()) {
+            cout << "\nNo collection records found.\n";
+            return;
+        }
+
+        string headerLine;
+        getline(inFile, headerLine);
+        streampos dataStart = inFile.tellg();
+
+        inFile.seekg(0, ios::end);
+        streampos fileEnd = inFile.tellg();
+
+        // Each formatted CSV row is 98 bytes (96 characters + \r\n on Windows)
+        const int RECORD_SIZE = 98;
+        int totalRecords = (int)((fileEnd - dataStart) / RECORD_SIZE);
+
+        if (totalRecords <= 0) {
+            cout << "\nNo milk slips have been recorded yet.\n";
+            inFile.close();
+            return;
+        }
+
+        if (recordIndex < 1 || recordIndex > totalRecords) {
+            cout << "\nInvalid record number! Total saved slips: " << totalRecords << "\n";
+            inFile.close();
+            return;
+        }
+
+        inFile.seekg(dataStart + (streamoff)((recordIndex - 1) * RECORD_SIZE), ios::beg);
+
+        string row;
+        getline(inFile, row);
+        inFile.close();
+
+        cout << "\n[Slip Record #" << recordIndex << " of " << totalRecords << "]\n";
+        cout << "SlipNo,ID,Name,Date,Shift,Litres,Fat,SNF,Rate,Amount\n";
+        cout << row << "\n";
+    }
+
+
+    // Sequential file reading using ifstream to search collection.csv by date
+    static void searchByDate(const string& targetDate) {
+        ifstream inFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\collection.csv");
+
+        if (!inFile.is_open()) {
+            cout << "\nNo collection records found.\n";
+            return;
+        }
+
+        string row;
+        getline(inFile, row); // Skip header row
+
+        int recNo = 0;
+        bool found = false;
+
+        cout << "\n--- Slips Recorded on Date: " << targetDate << " ---\n";
+        cout << "SlipNo,ID,Name,Date,Shift,Litres,Fat,SNF,Rate,Amount\n";
+
+        while (getline(inFile, row)) {
+            if (row.empty()) continue;
+            recNo++;
+
+            if (row.find(targetDate) != string::npos) {
+                found = true;
+                cout << "[Rec #" << recNo << "] " << row << "\n";
+            }
+        }
+
+        if (!found) {
+            cout << "No slips found for date " << targetDate << ".\n";
+        }
+
+        inFile.close();
+    }
+};
+
+int MilkSlip::quickSlipCounter = 0;
+
+
+// ============================================================================
+// Bill Class
+// ============================================================================
+
+class Bill {
+private:
+    string billNo;
+    Farmer* farmer;           // Pointer to Farmer object
+    double grossAmount;
+    double qualityBonus;
+    double feedDeduction;
+    double loanDeduction;
+    double netPayable;
+
+public:
+    Bill(string bNo, Farmer* f) : billNo(bNo), farmer(f) {
+        grossAmount   = farmer->calcPay();
+        qualityBonus  = farmer->calcQualityBonus();
+        feedDeduction = farmer->getFeedCredit();
+        loanDeduction = farmer->getLoanInstalment();
+
+        netPayable = grossAmount - (feedDeduction + loanDeduction);
+        if (netPayable < 0.0) {
+            netPayable = 0.0;
+        }
+    }
+
+
+    // Initialize bills.csv with header row only if file does not exist or is empty
+    static void initializeBillsFile() {
+        ifstream checkFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\bills.csv");
+        bool hasData = checkFile.good() && (checkFile.peek() != ifstream::traits_type::eof());
+        checkFile.close();
+
+        if (!hasData) {
+            ofstream outFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\bills.csv", ios::out);
+            if (outFile.is_open()) {
+                outFile << "BillNo,FarmerID,FarmerName,Category,TotalLitres,AvgFat,BaseAmount,QualityBonus,GrossAmount,FeedDeduction,LoanDeduction,NetPayable\n";
+                outFile.close();
+            } else {
+                cout << "\nWarning: Unable to initialize bill records. Check that the 'Project' folder exists.\n";
+            }
+        }
+    }
+
+
+    void printAndSaveBill() const {
+        cout << "\n================ FORTNIGHTLY FARMER BILL ================\n";
+        cout << "Bill No         : " << billNo << "\n";
+        cout << "Farmer          : " << farmer->getName() << " (ID: " << farmer->getId() << ")\n";
+        cout << "Category        : " << farmer->getCategory() << "\n";
+
+        cout << fixed << setprecision(2);
+        cout << "Total Milk      : " << farmer->getTotalLitres()
+             << " L (Avg Fat: " << farmer->getAvgFat() << "%)\n";
+        cout << "Base Milk Value : Rs " << farmer->getRawEarnings() << "\n";
+        cout << "Quality Bonus   : Rs " << qualityBonus << "\n";
+        cout << "Gross Earnings  : Rs " << grossAmount << "\n";
+        cout << "Less Feed Credit: Rs " << feedDeduction << "\n";
+        cout << "Less Loan EMI   : Rs " << loanDeduction << "\n";
+        cout << "---------------------------------------------------------\n";
+        cout << "NET PAYABLE     : Rs " << netPayable << "\n";
+        cout << "=========================================================\n";
+
+        // Append-mode (ios::app) file operation using ofstream to save bill details
+        ofstream outFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\bills.csv", ios::app);
+
+        if (!outFile.is_open()) {
+            cout << "\nWarning: Unable to save bill! Make sure the 'Project' folder exists and Excel is closed.\n";
+            return;
+        }
+
+        outFile << billNo << ","
+                << farmer->getId() << ","
+                << farmer->getName() << ","
+                << farmer->getCategory() << ","
+                << fixed << setprecision(2)
+                << farmer->getTotalLitres() << ","
+                << farmer->getAvgFat() << ","
+                << farmer->getRawEarnings() << ","
+                << qualityBonus << ","
+                << grossAmount << ","
+                << feedDeduction << ","
+                << loanDeduction << ","
+                << netPayable << "\n";
+
+        outFile.close();
+        cout << "\nFortnightly bill generated and saved successfully!\n";
+    }
+};
+
+
+// ============================================================================
+// Main Function
+// ============================================================================
+
+
+// Input validation helpers
+string readLine(const string& prompt) {
+    cout << prompt;
+    string value;
+    if (!getline(cin, value)) exit(0);
+    return value;
+}
+
+int readInt(const string& prompt, int low, int high) {
+    while (true) {
+        istringstream input(readLine(prompt));
+        int value; char extra;
+        if (input >> value && !(input >> extra) && value >= low && value <= high)
+            return value;
+        cout << "Invalid input! Enter a whole number in the allowed range.\n";
+    }
+}
+
+double readNumber(const string& prompt, double low, double high, bool positive = false) {
+    while (true) {
+        istringstream input(readLine(prompt));
+        double value; char extra;
+        if (input >> value && !(input >> extra) && isfinite(value) &&
+            value >= low && value <= high && (!positive || value > 0))
+            return value;
+        cout << "Invalid numeric value! Please try again.\n";
+    }
+}
+
+string readName(const string& prompt) {
+    while (true) {
+        string value = readLine(prompt);
+        if (value.find_first_not_of(" \t\r") != string::npos && value.find(',') == string::npos)
+            return value;
+        cout << "Invalid name! Enter a non-empty name without commas.\n";
+    }
+}
+
+bool digitsOnly(const string& value) {
+    return !value.empty() && value.find_first_not_of("0123456789") == string::npos;
+}
+
+// Farmer IDs must contain exactly three digits (100-999).
+int readFarmerId(const string& prompt) {
+    while (true) {
+        string value = readLine(prompt);
+        if (value.size() == 3 && digitsOnly(value) && value[0] != '0')
+            return stoi(value);
+        cout << "Invalid Farmer ID! Enter exactly three digits (100-999).\n";
+    }
+}
+
+string readDate() {
+    while (true) {
+        string d = readLine("Enter Date (DD-MM-YYYY, e.g., 03-12-2026): ");
+        if (d.size() == 10 && d[2] == '-' && d[5] == '-' &&
+            digitsOnly(d.substr(0,2)) && digitsOnly(d.substr(3,2)) && digitsOnly(d.substr(6,4))) {
+            int day = stoi(d.substr(0,2)), month = stoi(d.substr(3,2)), year = stoi(d.substr(6,4));
+            int days[] = {31,28,31,30,31,30,31,31,30,31,30,31};
+            if (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0)) days[1] = 29;
+            if (year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month-1]) return d;
+        }
+        cout << "Invalid date! Enter a valid calendar date.\n";
+    }
+}
+
+// Check saved collections before accepting another entry for the same shift.
+bool collectionExists(int id, const string& date, Shift shift) {
+    ifstream inFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\collection.csv");
+    string row;
+    getline(inFile, row);
+    while (getline(inFile, row)) {
+        istringstream input(row);
+        string slip, farmer, name, savedDate, savedShift;
+        if (getline(input, slip, ',') && getline(input, farmer, ',') &&
+            getline(input, name, ',') && getline(input, savedDate, ',') && getline(input, savedShift, ',')) {
+            istringstream farmerInput(farmer);
+            int savedId;
+            if (farmerInput >> savedId && savedId == id &&
+                savedDate.substr(0,10) == date &&
+                savedShift.substr(0,7) == (shift == MORNING ? "Morning" : "Evening")) return true;
+        }
+    }
+    return false;
+}
+
+int main() {
+    RateChart rateChart;
+    int existingSlips = MilkSlip::initializeCollectionFile();
+    Bill::initializeBillsFile();
+
+    Season currentSeason = SUMMER;
+    int slipCounter = existingSlips + 1;
+
+    // Array of Farmer pointers dynamically allocated using 'new'
+    const int MAX_FARMERS = 50;
+    Farmer* farmers[MAX_FARMERS];
+    {
+        ofstream logFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\account_log.txt", ios::app);
+        if (logFile.is_open()) {
+            logFile << "\n========== SYSTEM START: LOADING FARMER OBJECTS ==========\n";
+        } else {
+            cout << "\nWarning: Unable to open account_log.txt.\n";
+        }
+    }
+    int farmerCount = loadOrInitializeFarmers(farmers, MAX_FARMERS);
+
+    cout << "===========================================================\n";
+    cout << "    VILLAGE DAIRY COOPERATIVE: MILK COLLECTION & BILLING   \n";
+    cout << "===========================================================\n";
+
+    int choice = 0;
+
+    do {
+        cout << "\n----------------------- MAIN MENU -------------------------\n";
+        cout << "Current Season: "
+             << (currentSeason == SUMMER ? "SUMMER" : (currentSeason == MONSOON ? "MONSOON" : "WINTER")) << "\n\n";
+        cout << "1. Register New Farmer (Small / Bulk Supplier)\n";
+        cout << "2. Record Milk Collection (Morning / Evening Shift)\n";
+        cout << "3. View Seasonal Rate Chart\n";
+        cout << "4. Change Current Season\n";
+        cout << "5. Retrieve Past Slip (By Date OR Slip Record #)\n";
+        cout << "6. Generate Fortnightly Bill for a Farmer\n";
+        cout << "7. Cooperative Summary & Farmer Ranking\n";
+        cout << "8. Quick Walk-In Slip Entry\n";
+        cout << "9. Exit System\n";
+
+        choice = readInt("\nEnter choice: ", 1, 9);
+
+        if (choice == 1) {
+            if (farmerCount >= MAX_FARMERS) {
+                cout << "\nMaximum farmer limit reached.\n";
+                continue;
+            }
+
+            int type, id;
+            string name, regNo;
+            double feed, loan;
+
+            type = readInt("\nSelect Type (1 = Small Farmer, 2 = Bulk Supplier): ", 1, 2);
+            bool duplicate;
+            do {
+                id = readFarmerId("Enter Farmer ID (e.g., 101, 102, 104): ");
+                duplicate = false;
+                for (int i = 0; i < farmerCount; i++) {
+                    if (farmers[i]->getId() == id) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (duplicate) cout << "\nWarning: Farmer with ID " << id << " already exists! Enter a unique ID.\n";
+            } while (duplicate);
+            name = readName("Enter Farmer Name: ");
+            feed = readNumber("Enter Cattle-Feed Credit (Rs, e.g., 250 or 0): ", 0, 1e12);
+            loan = readNumber("Enter Loan Instalment (Rs, e.g., 500 or 0): ", 0, 1e12);
+
+            if (type == 1) {
+                farmers[farmerCount] = new SmallFarmer(id, name, feed, loan);
+            } else {
+                while (true) {
+                    regNo = readLine("Enter Cooperative Registration Code (e.g., REG-502): ");
+                    if (regNo.size() != 7 || regNo.substr(0,4) != "REG-" || !digitsOnly(regNo.substr(4))) {
+                        cout << "Invalid registration code! Use REG- followed by exactly three digits (e.g., REG-502).\n";
+                        continue;
+                    }
+                    bool exists = false;
+                    for (int i = 0; i < farmerCount; i++)
+                        if (farmers[i]->getRegCode() == regNo) exists = true;
+                    if (!exists) break;
+                    cout << "Warning: Registration code already exists!\n";
+                }
+                farmers[farmerCount] = new BulkSupplier(id, name, regNo, feed, loan);
+            }
+
+            farmers[farmerCount]->appendToFarmersFile();
+            farmerCount++;
+
+            cout << "\nFarmer registered and saved successfully!\n";
+        }
+
+
+        else if (choice == 2) {
+            int id, shChoice;
+            string date;
+            double litres, fat, snf;
+
+            id = readFarmerId("\nEnter Farmer ID (e.g., 101, 102): ");
+
+            Farmer* target = nullptr;
+            for (int i = 0; i < farmerCount; i++) {
+                if (farmers[i]->getId() == id) {
+                    target = farmers[i];
+                    break;
+                }
+            }
+
+            if (!target) {
+                cout << "\nFarmer ID not found! Please register the farmer first (Option 1).\n";
+                continue;
+            }
+
+            date = readDate();
+            shChoice = readInt("Select Shift (1 = Morning, 2 = Evening): ", 1, 2);
+            Shift sh = (shChoice == 2) ? EVENING : MORNING;
+            if (collectionExists(id, date, sh)) {
+                cout << "\nWarning: Milk collection already exists for this farmer, date and shift!\n";
+                continue;
+            }
+            litres = readNumber("Enter Quantity (Litres, e.g., 10.5): ", 0, 9999.99, true);
+            do {
+                fat = readNumber("Enter Fat % (e.g., 4.5): ", 0, 100);
+                snf = readNumber("Enter SNF % (e.g., 8.5): ", 0, 100);
+                if (fat + snf > 100) cout << "Fat and SNF together cannot exceed 100%.\n";
+            } while (fat + snf > 100);
+
+            double rate = rateChart.lookupRate(fat, snf, currentSeason);
+            target->addMilkEntry(litres, fat, rate);
+
+            string sNo = "SLP-" + to_string(100 + slipCounter++);
+            MilkSlip slip(sNo, target->getId(), target->getName(), date, sh, litres, fat, snf, rate);
+
+            slip.display();
+            slip.saveToFile();
+        }
+
+
+        else if (choice == 3) {
+            rateChart.displayAllCharts(currentSeason);
+        }
+
+
+        else if (choice == 4) {
+            int s;
+            s = readInt("\nSelect Season (1 = Summer, 2 = Monsoon, 3 = Winter): ", 1, 3);
+
+            if (s >= 1 && s <= 3) {
+                currentSeason = (Season)s;
+                cout << "\nSeason updated successfully!\n";
+            } else {
+                cout << "\nInvalid season choice.\n";
+            }
+        }
+
+
+        else if (choice == 5) {
+            int sub = 0;
+            sub = readInt("\n1. Search Slips by Date\n2. Jump to Slip Record #\n\nEnter sub-choice: ", 1, 2);
+
+            if (sub == 1) {
+                string dt;
+                dt = readDate();
+                MilkSlip::searchByDate(dt);
+            } else if (sub == 2) {
+                string rawInput;
+                rawInput = readLine("\nEnter Record Number (e.g., 1, 2, 3): ");
+
+                // Strip '#' if user types '#1'
+                if (!rawInput.empty() && rawInput[0] == '#') {
+                    rawInput.erase(0, 1);
+                }
+
+                int recIdx = 0;
+                try {
+                    if (!digitsOnly(rawInput)) throw 1;
+                    recIdx = stoi(rawInput);
+                    MilkSlip::jumpToRecord(recIdx);
+                } catch (...) {
+                    cout << "\nPlease enter a valid record number (1, 2, 3...).\n";
+                }
+            }
+        }
+
+
+        else if (choice == 6) {
+            int id;
+            id = readFarmerId("\nEnter Farmer ID for Fortnightly Bill (e.g., 101): ");
+
+            Farmer* target = nullptr;
+            for (int i = 0; i < farmerCount; i++) {
+                if (farmers[i]->getId() == id) {
+                    target = farmers[i];
+                    break;
+                }
+            }
+
+            if (!target) {
+                cout << "\nFarmer ID not found!\n";
+            } else {
+                string bNo = "BILL-" + to_string(target->getId());
+                Bill bill(bNo, target);
+                bill.printAndSaveBill();
+            }
+        }
+
+
+        else if (choice == 7) {
+            cout << "\n--- COOPERATIVE SUMMARY ---\n";
+            cout << fixed << setprecision(2);
+            cout << "Total Milk Collected Today : " << Farmer::getCoopTotalLitres() << " L\n";
+            cout << "Today's Average Fat        : " << Farmer::getCoopAverageFat() << "%\n";
+
+            // Rank farmers using overloaded '<' operator
+            for (int i = 0; i < farmerCount - 1; i++) {
+                for (int j = i + 1; j < farmerCount; j++) {
+                    if (*farmers[i] < *farmers[j]) {
+                        Farmer* temp = farmers[i];
+                        farmers[i] = farmers[j];
+                        farmers[j] = temp;
+                    }
+                }
+            }
+
+            cout << "\n--- FARMER RANKING (By Total Litres Supplied) ---\n";
+            for (int i = 0; i < farmerCount; i++) {
+                cout << "Rank #" << (i + 1) << ": " << farmers[i]->getName()
+                     << " [" << farmers[i]->getCategory() << "] - "
+                     << farmers[i]->getTotalLitres() << " L (Avg Fat: "
+                     << farmers[i]->getAvgFat() << "%)\n";
+            }
+        }
+
+
+        else if (choice == 8) {
+            string walkInName, walkInDate;
+            double quickLitres;
+
+            walkInName = readName("\nEnter Walk-In Seller Name: ");
+            walkInDate = readDate();
+            quickLitres = readNumber("Enter Walk-In Milk Quantity (Litres, e.g., 10.5): ", 0, 999.99, true);
+
+            // Basic-to-class type conversion (double -> MilkSlip)
+            MilkSlip quickSlip = quickLitres;
+            quickSlip.setWalkInDetails(walkInName, walkInDate);
+            quickSlip.display();
+            quickSlip.saveToFile();
+        }
+
+
+    } while (choice != 9);
+
+
+    {
+        ofstream logFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\account_log.txt", ios::app);
+        if (logFile.is_open()) {
+            logFile << "\n---------- SYSTEM EXIT: RELEASING FARMER OBJECTS ----------\n";
+        }
+    }
+
+    // Free dynamically allocated memory using 'delete'
+    for (int i = 0; i < farmerCount; i++) {
+        delete farmers[i];
+    }
+
+    {
+        ofstream logFile("C:\\Users\\anntr\\Desktop\\SEM 1\\C++\\Project\\account_log.txt", ios::app);
+        if (logFile.is_open()) {
+            logFile << "========== SYSTEM CLOSED ==========\n";
+        }
+    }
+
+    cout << "\nSystem closed safely. Thank you!\n";
+
+    return 0;
+}
